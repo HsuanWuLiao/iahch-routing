@@ -1,0 +1,15 @@
+## .NET / Visual Studio 編譯與暫存檔
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+appsettings.Development.json
+
+## Node.js (若有保留 server.js)
+node_modules/
+
+## macOS / Windows 系統檔
+.DS_Store
+Thumbs.db

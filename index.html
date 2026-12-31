@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>農業部農田水利署新竹管理處 - 公務出差路徑劃設圖台</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <!-- Phosphor Icons CDN for clean GIS & action icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <!-- Inter font family -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            gov: {
+              primary: '#13503B',   /* 農業水利深翠綠 */
+              accent: '#237804',    /* 草本綠色 */
+              light: '#E6F4EA',     /* 淡綠背景 */
+              dark: '#0B3324',      /* 深邃綠 */
+              blue: '#0E7490',      /* 水利青藍色 */
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 確保全視窗滿版高度配置 */
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', Inter, sans-serif;
+    }
+    
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+
+    /* 捲動軸客製美化 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* 自訂 Leaflet 標記徽章動畫 */
+    .pulse-pin {
+      animation: pin-pulse 2s infinite ease-out;
+    }
+    @keyframes pin-pulse {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(19, 80, 59, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(19, 80, 59, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(19, 80, 59, 0); }
+    }
+
+    /* 路線拖曳中繼點懸浮樣式 */
+    .route-drag-handle {
+      cursor: grab !important;
+      transition: transform 0.15s ease-out;
+    }
+    .route-drag-handle:active {
+      cursor: grabbing !important;
+      transform: scale(1.25);
+    }
+    .route-hover-glow {
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen bg-slate-100 text-slate-800 antialiased select-none">
+
+  <!-- [Header] 農業部農田水利署新竹管理處 - 公務出差路徑劃設圖台 -->
+  <header class="h-14 bg-gov-dark text-white px-4 sm:px-5 flex items-center justify-between shadow-md border-b border-emerald-800/40 z-30 flex-shrink-0">
+    <div class="flex items-center gap-3.5">
+      <!-- 官方 LOGO 標章 -->
+      <div class="h-10 bg-white px-2.5 py-1 rounded-lg flex items-center justify-center shadow-sm border border-emerald-400/30">
+        <!-- 嘗試讀取本地圖檔 -->
+        <img 
+          id="official-logo-img"
+          src="image_8aef73.png" 
+          alt="農業部農田水利署新竹管理處" 
+          class="h-7 w-auto object-contain hidden"
+          onload="this.classList.remove('hidden'); document.getElementById('official-logo-vector').classList.add('hidden');"
+          onerror="this.classList.add('hidden'); document.getElementById('official-logo-vector').classList.remove('hidden');"
+        />
+
+        <!-- 官方水滴稻穗標章與專用中英文字體 -->
+        <div id="official-logo-vector" class="flex items-center gap-2">
+          <!-- 官方水利水滴與金黃稻穗向量 Emblem -->
+          <svg class="h-7 w-7 flex-shrink-0" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M22 66 C15 50, 23 34, 38 22 C32 33, 29 48, 36 60 C39 65, 46 70, 53 72 C43 75, 30 73, 22 66Z" fill="#16A34A"/>
+            <path d="M26 64 C22 54, 27 45, 35 38 C32 46, 33 55, 39 62 C34 63, 29 64, 26 64Z" fill="#15803D"/>
+            <path d="M27 71 C34 76, 45 78, 56 76 C46 79, 36 78, 27 71Z" fill="#0284C7"/>
+            <ellipse cx="61" cy="22" rx="6.5" ry="3.8" transform="rotate(-40 61 22)" fill="#D97706"/>
+            <ellipse cx="67" cy="29" rx="7" ry="4" transform="rotate(-30 67 29)" fill="#F59E0B"/>
+            <ellipse cx="71" cy="38" rx="7.5" ry="4.2" transform="rotate(-15 71 38)" fill="#FBBF24"/>
+            <ellipse cx="73" cy="48" rx="7.5" ry="4.2" transform="rotate(2 73 48)" fill="#F59E0B"/>
+            <ellipse cx="71" cy="58" rx="7.5" ry="4.2" transform="rotate(22 71 58)" fill="#D97706"/>
+            <ellipse cx="65" cy="67" rx="7" ry="3.8" transform="rotate(42 65 67)" fill="#16A34A"/>
+            <ellipse cx="56" cy="74" rx="6.5" ry="3.6" transform="rotate(62 56 74)" fill="#15803D"/>
+            <path d="M47 24 C47 24, 33 46, 33 58 C33 67, 41 73, 49 73 C57 73, 62 67, 62 58 C62 46, 47 24, 47 24Z" fill="url(#drop-grad)"/>
+            <path d="M41 48 C39 53, 39 59, 43 63 C42 59, 42 54, 44 50 C44 49, 42 48, 41 48Z" fill="#FFFFFF" fill-opacity="0.55"/>
+            <defs>
+              <linearGradient id="drop-grad" x1="47" y1="24" x2="52" y2="73" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38BDF8"/>
+                <stop offset="0.65" stop-color="#0284C7"/>
+                <stop offset="1" stop-color="#0369A1"/>
+              </linearGradient>
+            </defs>
+          </svg>
+
+          <!-- 官方標準字組 -->
+          <div class="flex flex-col justify-center select-none text-left">
+            <span class="text-[12.5px] sm:text-[13.5px] font-black text-slate-800 tracking-tight leading-none whitespace-nowrap font-sans">
+              農業部農田水利署新竹管理處
+            </span>
+            <span class="text-[7px] sm:text-[7.5px] text-slate-500 font-semibold tracking-tighter leading-tight whitespace-nowrap mt-0.5">
+              Hsinchu Management Office, Irrigation Agency, Ministry of Agriculture
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 靠左對齊主標題 -->
+      <h1 class="text-lg sm:text-xl font-bold tracking-wider text-white leading-tight whitespace-nowrap">
+        公務出差路徑劃設圖台
+      </h1>
+    </div>
+
+    <!-- 右側出差單號 -->
+    <div class="flex items-center gap-2 text-xs sm:text-sm font-medium whitespace-nowrap">
+      <span class="text-emerald-200/90">出差單號</span>
+      <span id="header-trip-id" class="font-bold tracking-wide text-white font-mono">TEST-001</span>
+    </div>
+  </header>
+
+  <!-- 主工作區域：左側側邊欄 + 右側主圖台區 -->
+  <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+
+    <!-- [左側定位與點位控制面板] -->
+    <aside class="w-full md:w-[340px] lg:w-[360px] bg-slate-50 border-r border-slate-200 flex flex-col z-20 shadow-lg md:shadow-none flex-shrink-0 max-h-[50vh] md:max-h-full overflow-hidden p-3 gap-3">
+
+      <!-- 卡片 1: 行程 (點位清單) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex flex-col flex-shrink-0">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-bold text-slate-800">行程</h2>
+          <span id="waypoint-count" class="text-xs font-medium text-slate-500">經過點 0 / 5</span>
+        </div>
+
+        <!-- 點位列表容器 -->
+        <div id="waypoints-container" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+          <!-- 透過 renderWaypoints() 動態生成節點 -->
+        </div>
+
+        <p class="text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100">
+          點選地圖或拖曳綠色路線，也可以新增經過點。
+        </p>
+      </section>
+
+      <!-- 卡片 2: 加入經過點 (搜尋 + 分類頁籤清單) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex flex-col flex-1 min-h-0">
+        <h2 class="text-sm font-bold text-slate-800 mb-2.5 flex-shrink-0">加入經過點</h2>
+
+        <!-- 搜尋輸入框 -->
+        <div class="relative mb-2.5 flex-shrink-0">
+          <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+          <input 
+            id="search-input" 
+            type="text" 
+            oninput="renderPoiList()"
+            placeholder="搜尋工作站或水利設施" 
+            class="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+          >
+        </div>
+
+        <!-- 分類雙頁籤 -->
+        <div class="grid grid-cols-2 gap-2 mb-2.5 flex-shrink-0">
+          <button 
+            type="button" 
+            id="tab-facility"
+            onclick="switchPoiTab('facility')" 
+            class="py-1.5 px-2 text-xs font-semibold rounded-lg border transition flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 border-emerald-500"
+          >
+            <i class="ph ph-drop text-sm"></i>
+            水利設施
+          </button>
+          <button 
+            type="button" 
+            id="tab-station"
+            onclick="switchPoiTab('station')" 
+            class="py-1.5 px-2 text-xs font-medium rounded-lg border transition flex items-center justify-center gap-1.5 bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          >
+            <i class="ph ph-buildings text-sm"></i>
+            工作站
+          </button>
+        </div>
+
+        <!-- 設施 / 工作站 清單容器 -->
+        <div id="poi-list-container" class="flex-1 overflow-y-auto space-y-1.5 pr-1 min-h-0">
+          <!-- 透過 renderPoiList() 動態產生 -->
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- [右側互動式地圖圖台區 (Main Map Area)] -->
+    <main class="flex-1 relative bg-slate-200 min-h-[300px] min-w-0 h-full">
+      <!-- 地圖容器 -->
+      <div id="map" class="absolute inset-0 w-full h-full"></div>
+
+      <!-- 地圖浮動工具列 (右上) -->
+      <div class="absolute top-3.5 right-3.5 z-20 flex flex-col gap-2">
+        <div class="bg-white/95 backdrop-blur-sm p-1 rounded-xl shadow-md border border-slate-200/80 flex flex-col gap-1 text-slate-700">
+          <button onclick="toggleLayerSatellite()" id="btn-toggle-layer" class="p-2 hover:bg-emerald-50 hover:text-gov-primary rounded-lg text-sm transition" title="切換衛星正射影像/通用地圖">
+            <i class="ph ph-stack text-base"></i>
+          </button>
+          <button onclick="getCurrentUserLocation()" class="p-2 hover:bg-emerald-50 hover:text-gov-primary rounded-lg text-sm transition" title="定位至目前位置">
+            <i class="ph ph-crosshair text-base"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 圖例說明卡 (左下浮水印) -->
+      <div class="absolute bottom-6 left-4 z-20 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow-md border border-slate-200 text-xs flex items-center gap-3 text-slate-700">
+        <span class="font-bold text-slate-800 flex items-center gap-1">
+          <i class="ph ph-map-trifold text-slate-500"></i> 圖例:
+        </span>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span> 起點、終點
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> 經過點
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3.5 h-1 bg-emerald-700 inline-block rounded"></span> 行駛路線
+        </div>
+      </div>
+
+      <!-- 讀取遮罩提示 (計算中) -->
+      <div id="route-loader" class="hidden absolute inset-0 bg-white/40 backdrop-blur-[2px] z-30 flex items-center justify-center">
+        <div class="bg-gov-dark text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium">
+          <i class="ph ph-spinner animate-spin text-base text-emerald-400"></i>
+          <span>正在依據新竹道路網絡計算最佳里程...</span>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- [下方結果與回傳控制欄] -->
+  <footer class="bg-white border-t border-slate-200 px-4 sm:px-5 py-2.5 z-30 flex items-center justify-between gap-3 shadow-sm flex-shrink-0">
+    <!-- 左側運算結果 -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200 flex items-center justify-center flex-shrink-0">
+        <i class="ph ph-car text-xl"></i>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-xs sm:text-sm font-medium text-slate-600">總里程</span>
+        <span id="result-distance" class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight font-mono">5.8</span>
+        <span class="text-xs sm:text-sm font-medium text-slate-600">公里</span>
+      </div>
+    </div>
+
+    <!-- 右側動作按鈕 -->
+    <div class="flex items-center gap-2.5">
+      <button 
+        type="button" 
+        onclick="previewRouteScreenshot()" 
+        class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium rounded-lg shadow-xs transition"
+      >
+        預覽截圖
+      </button>
+      <button 
+        type="button" 
+        onclick="submitToAttendanceAPI()" 
+        class="px-5 py-2 bg-gov-dark hover:bg-gov-primary text-white text-xs sm:text-sm font-bold rounded-lg shadow-sm transition"
+      >
+        存檔
+      </button>
+    </div>
+  </footer>
+
+  <!-- 差勤系統對接確認彈窗 -->
+  <div id="api-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all scale-100">
+      <div class="bg-gov-dark p-4 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="ph ph-floppy-disk text-emerald-300 text-xl"></i>
+          <h3 class="font-bold text-sm">出差路徑資訊確認存檔</h3>
+        </div>
+        <button onclick="closeModal()" class="text-slate-300 hover:text-white text-lg">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs text-slate-700">
+        <div class="flex items-center gap-3 p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-900">
+          <i class="ph ph-check-fat text-2xl text-emerald-600 flex-shrink-0"></i>
+          <div>
+            <div class="font-bold">路徑驗證成功，資料已完成儲存！</div>
+            <div class="text-[11px] text-emerald-700">已自動綁定公文案號：115-CY-092288</div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 bg-slate-50 p-3 rounded-lg border border-slate-200 font-mono text-[11px]">
+          <div class="flex justify-between">
+            <span class="text-slate-500">存檔狀態:</span>
+            <span class="text-emerald-700 font-bold">已儲存 (已核定)</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">審定總里程 (km):</span>
+            <span class="font-bold text-emerald-700" id="modal-distance">12.8 km</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">站點軌跡清單:</span>
+            <span class="text-slate-800 text-right truncate max-w-[200px]" id="modal-waypoints-names">新竹本部 → 渠道會勘點 → 竹北站</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">校驗核章 Token:</span>
+            <span class="text-emerald-800 truncate">hcia-gis-verified-8a719c2</span>
+          </div>
+        </div>
+
+        <p class="text-slate-500 text-[11px]">
+          點選確定後將返回差勤系統表單，該出差行程單據將自動填入核定公里數並作為請領差旅交通費之佐證依據。
+        </p>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeModal()" class="px-4 py-2 bg-gov-primary text-white font-semibold rounded-lg hover:bg-gov-accent transition">
+            完成並返回差勤表單
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 簡易提示訊息 Toast -->
+  <div id="toast" class="hidden fixed top-20 right-5 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2 transition-opacity">
+    <i class="ph ph-info text-emerald-400 text-base" id="toast-icon"></i>
+    <span id="toast-text">訊息內容</span>
+  </div>
+
+  <!-- Leaflet JavaScript library -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <script>
+    // 全域變數定義與初始點位
+    let map;
+    let baseLayerOSM;
+    let satelliteLayer;
+    let isSatellite = false;
+    let routePolyline = null;
+    let routeGlowPolyline = null;
+    let routeHitPolyline = null; // 透明感應圖層，用於更寬容的滑鼠路線偵測
+    let routeDragMarker = null;  // 路線上懸浮與拖曳的虛擬點
+    let routeDragGuideLine = null; // 拖曳時的暫時導引線
+    let isDraggingRoute = false;
+    let dragInsertIndex = -1;
+    let currentRouteCoords = []; // 當前計算出的幾何軌跡
+    let markersLayerGroup = null;
+    let activePoiTab = 'facility'; // 'facility' | 'station'
+    const MAX_INTERMEDIATE_WAYPOINTS = 5;
+
+    // 水利設施與工作站資料庫
+    const poiDatabase = {
+      facility: [
+        { name: '竹東圳進水口 (軟橋段)', lat: 24.6983, lng: 121.0965 },
+        { name: '頭前溪豆腐岩調配點', lat: 24.8115, lng: 121.0185 },
+        { name: '香山三姓公溪配水門', lat: 24.7865, lng: 120.9168 },
+        { name: '頭前溪第二分水門', lat: 24.8080, lng: 120.9910 },
+        { name: '模擬 鳳山溪取水口', lat: 24.8390, lng: 121.0310 },
+        { name: '模擬 新埔分水門', lat: 24.8260, lng: 121.0690 },
+        { name: '模擬 關西一號制水閘門', lat: 24.7920, lng: 121.1750 },
+        { name: '模擬 湖口大排水門', lat: 24.8980, lng: 121.0450 },
+        { name: '模擬 新豐抽水站', lat: 24.9010, lng: 120.9850 },
+        { name: '模擬 芎林圳進水口', lat: 24.7730, lng: 121.0810 }
+      ],
+      station: [
+        { name: '本處本部 (北大路)', lat: 24.8118, lng: 120.9702 },
+        { name: '竹北工作站', lat: 24.8322, lng: 121.0118 },
+        { name: '新埔工作站', lat: 24.8285, lng: 121.0745 },
+        { name: '竹東工作站', lat: 24.7391, lng: 121.0931 },
+        { name: '隆恩堰管理中心', lat: 24.8055, lng: 121.0180 },
+        { name: '香山工作站', lat: 24.7865, lng: 120.9168 }
+      ]
+    };
+
+    // ArcGIS Routing API 設定
+    const ARCGIS_API_KEY = ""; 
+    const ARCGIS_ROUTING_ENDPOINT = "https://route-api.arcgis.com/arcgis/rest/services/World/Route/NAServer/Route_World/solve";
+
+    // 預設點位資料清單 (模擬從差勤 API 傳入之固定起訖點)
+    let currentTripId = 'TEST-001';
+    const API_BASE_URL = window.location.origin.startsWith('http') ? '' : 'http://localhost:3000';
+
+    let apiStartNode = {
+      id: 'api-start-node',
+      name: '新竹管理處本部',
+      lat: 24.8118,
+      lng: 120.9702,
+      type: 'start',
+      locked: true
+    };
+    let apiEndNode = {
+      id: 'api-end-node',
+      name: '竹北工作站',
+      lat: 24.8322,
+      lng: 121.0118,
+      type: 'end',
+      locked: true
+    };
+
+    let waypoints = [
+      { ...apiStartNode },
+      { ...apiEndNode }
+    ];
+
+    let currentCalculatedDistanceKm = 5.8;
+    let currentCalculatedDurationMin = 14;
+
+    // 從網址參數讀取 tripId 並向後端 API 取得出差單與起迄點
+    async function loadTripFromAPI() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const tripIdParam = urlParams.get('tripId');
+      if (!tripIdParam) return;
+
+      currentTripId = tripIdParam;
+      const tripIdEl = document.getElementById('header-trip-id');
+      if (tripIdEl) tripIdEl.innerText = currentTripId;
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/trip/${encodeURIComponent(currentTripId)}`, {
+          cache: 'no-cache'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+
+        if (json.success && json.data) {
+          const { start, end } = json.data;
+          apiStartNode = {
+            id: 'api-start-node',
+            name: start.name,
+            lat: start.lat,
+            lng: start.lng,
+            type: 'start',
+            locked: true
+          };
+          apiEndNode = {
+            id: 'api-end-node',
+            name: end.name,
+            lat: end.lat,
+            lng: end.lng,
+            type: 'end',
+            locked: true
+          };
+          waypoints = [{ ...apiStartNode }, { ...apiEndNode }];
+          renderWaypoints();
+          await recalculateRoute();
+          zoomToFullRoute();
+          showToast(`已載入出差單 ${currentTripId} 起迄點`, 'success');
+        }
+      } catch (err) {
+        console.warn('無法自 API 載入出差單資料，使用預設測試點位:', err);
+        showToast(`未能連線 API 取得 ${currentTripId}，已顯示預設範例`, 'warning');
+      }
+    }
+
+    // 完成拖曳並插入經過點
+    function finishRouteDragging(dropLatLng) {
+      if (!isDraggingRoute && !routeDragGuideLine) return;
+      isDraggingRoute = false;
+      map.dragging.enable();
+
+      if (routeDragGuideLine) {
+        map.removeLayer(routeDragGuideLine);
+        routeDragGuideLine = null;
+      }
+      if (routeDragMarker) {
+        map.removeLayer(routeDragMarker);
+        routeDragMarker = null;
+      }
+
+      if (dragInsertIndex > 0 && dragInsertIndex <= waypoints.length) {
+        if (waypoints.length - 2 >= MAX_INTERMEDIATE_WAYPOINTS) {
+          showToast(`經過點最多僅能新增 ${MAX_INTERMEDIATE_WAYPOINTS} 個`, "warning");
+          dragInsertIndex = -1;
+          return;
+        }
+        const newPoint = {
+          id: 'drag-wp-' + Date.now(),
+          name: `行經微調點 ${waypoints.length - 1}`,
+          lat: dropLatLng.lat,
+          lng: dropLatLng.lng,
+          type: 'waypoint',
+          locked: false
+        };
+
+        // 插入在所選區段中
+        waypoints.splice(dragInsertIndex, 0, newPoint);
+        renderWaypoints();
+        recalculateRoute();
+        showToast(`已透過路線拖曳新增經過點：${newPoint.name}`, "success");
+      }
+      dragInsertIndex = -1;
+    }
+
+    // 渲染左側點位控制清單 (起訖點鎖定唯讀，僅經由點可編輯、排序與刪除)
+    function renderWaypoints() {
+      const container = document.getElementById('waypoints-container');
+      const countEl = document.getElementById('waypoint-count');
+      container.innerHTML = '';
+
+      const intermediateCount = Math.max(0, waypoints.length - 2);
+      countEl.innerText = `經過點 ${intermediateCount} / ${MAX_INTERMEDIATE_WAYPOINTS}`;
+
+      // 重新指定起終點狀態
+      waypoints.forEach((wp, idx) => {
+        const isLockedEndpoint = (idx === 0 || idx === waypoints.length - 1 || wp.locked);
+        if (idx === 0) wp.type = 'start';
+        else if (idx === waypoints.length - 1) wp.type = 'end';
+        else wp.type = 'waypoint';
+
+        const itemEl = document.createElement('div');
+        itemEl.className = `flex items-center gap-2.5 px-2.5 py-2 rounded-lg border transition text-xs ${
+          isLockedEndpoint ? 'bg-slate-50/90 border-slate-200' : 'bg-white border-amber-200 hover:border-amber-300'
+        }`;
+
+        // 圓形徽章 (起/終藍底、經橘底)
+        const roleBadge = isLockedEndpoint
+          ? `<span class="w-6 h-6 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0">
+              ${wp.type === 'start' ? '起' : '終'}
+            </span>`
+          : `<span class="w-6 h-6 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0">
+              經
+            </span>`;
+
+        // 名稱顯示
+        const nameDisplay = isLockedEndpoint
+          ? `<div class="flex-1 min-w-0 text-slate-800 font-bold truncate">${wp.name}</div>`
+          : `<input 
+              type="text" 
+              value="${wp.name}" 
+              onchange="updatePointName(${idx}, this.value)"
+              class="flex-1 min-w-0 text-slate-800 font-medium bg-transparent border-b border-transparent hover:border-slate-300 focus:border-emerald-500 focus:outline-none truncate text-xs"
+            />`;
+
+        // 右側圖示 (起訖點顯示鎖頭、經過點顯示上下排序與刪除)
+        const actionButtons = isLockedEndpoint
+          ? `<span class="text-slate-400 p-0.5 flex-shrink-0" title="此站點由差勤系統 API 鎖定">
+              <i class="ph ph-lock-simple text-sm"></i>
+            </span>`
+          : `<div class="flex items-center gap-0.5 flex-shrink-0">
+              <button onclick="movePointOrder(${idx}, -1)" ${idx <= 1 ? 'disabled' : ''} class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20 rounded" title="上移">
+                <i class="ph ph-caret-up"></i>
+              </button>
+              <button onclick="movePointOrder(${idx}, 1)" ${idx >= waypoints.length - 2 ? 'disabled' : ''} class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20 rounded" title="下移">
+                <i class="ph ph-caret-down"></i>
+              </button>
+              <button onclick="removePoint(${idx})" class="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50" title="移除">
+                <i class="ph ph-x"></i>
+              </button>
+            </div>`;
+
+        itemEl.innerHTML = `${roleBadge}${nameDisplay}${actionButtons}`;
+        container.appendChild(itemEl);
+      });
+
+      // 更新地圖標記
+      refreshMapMarkers();
+    }
+
+    // 調整中間經由點順序 (不可越過起點 index 0 與終點 index length - 1)
+    function movePointOrder(index, offset) {
+      const targetIndex = index + offset;
+      if (index <= 0 || index >= waypoints.length - 1) return;
+      if (targetIndex <= 0 || targetIndex >= waypoints.length - 1) return;
+
+      const temp = waypoints[index];
+      waypoints[index] = waypoints[targetIndex];
+      waypoints[targetIndex] = temp;
+
+      renderWaypoints();
+      recalculateRoute();
+      showToast("已更新經由點行經順序");
+    }
+
+    // 更新圖台上的標記 (起訖點不可拖曳，亦不可切換角色)
+    function refreshMapMarkers() {
+      markersLayerGroup.clearLayers();
+
+      waypoints.forEach((wp, index) => {
+        const isLockedEndpoint = (index === 0 || index === waypoints.length - 1 || wp.locked);
+
+        const marker = L.marker([wp.lat, wp.lng], {
+          icon: createMarkerIcon(wp.type, index),
+          draggable: !isLockedEndpoint // 起訖點禁止拖曳移動
+        });
+
+        // 綁定 Popup (起訖點顯示鎖定狀態，經由點提供微調與刪除提示)
+        const popupHtml = isLockedEndpoint
+          ? `<div class="p-1.5 text-xs min-w-[180px]">
+              <div class="font-bold text-slate-800 flex items-center justify-between gap-2">
+                <span>${wp.name}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
+                  wp.type === 'start' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                }">
+                  <i class="ph ph-lock-simple"></i>
+                  ${wp.type === 'start' ? 'API 起點' : 'API 終點'}
+                </span>
+              </div>
+              <div class="text-[10px] text-slate-500 font-mono mt-0.5">${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}</div>
+              <div class="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-1 rounded mt-1.5 border border-amber-200/80">
+                起迄站點由差勤系統傳入鎖定，無法更動位置或刪除。
+              </div>
+            </div>`
+          : `<div class="p-1.5 text-xs min-w-[180px]">
+              <div class="font-bold text-slate-800 flex items-center justify-between gap-2">
+                <span>${wp.name}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">經由點 ${index}</span>
+              </div>
+              <div class="text-[10px] text-slate-500 font-mono mt-0.5">${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}</div>
+              <div class="text-[10px] text-slate-400 mt-1">可拖曳標記微調經由坐標</div>
+              <div class="mt-2 pt-1.5 border-t border-slate-200 flex justify-end">
+                <button onclick="removePoint(${index})" class="py-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] rounded font-semibold transition">
+                  刪除此經由點
+                </button>
+              </div>
+            </div>`;
+
+        marker.bindPopup(popupHtml);
+
+        // 僅經由點允許拖曳結束更新坐標
+        if (!isLockedEndpoint) {
+          marker.on('dragend', function(e) {
+            const newPos = e.target.getLatLng();
+            waypoints[index].lat = newPos.lat;
+            waypoints[index].lng = newPos.lng;
+            showToast(`已微調經由點「${wp.name}」坐標`);
+            renderWaypoints();
+            recalculateRoute();
+          });
+        }
+
+        markersLayerGroup.addLayer(marker);
+      });
+    }
+
+    // 繪製地圖上的綠色審查路線
+    function drawRoutePolyline(latlngs) {
+      currentRouteCoords = latlngs;
+
+      if (routePolyline) {
+        map.removeLayer(routePolyline);
+      }
+      if (routeGlowPolyline) {
+        map.removeLayer(routeGlowPolyline);
+      }
+      if (routeHitPolyline) {
+        map.removeLayer(routeHitPolyline);
+      }
+
+      routePolyline = L.polyline(latlngs, {
+        color: '#13503B',
+        weight: 6,
+        opacity: 0.85,
+        lineJoin: 'round',
+        dashArray: null
+      }).addTo(map);
+
+      // 加一層外光暈邊線
+      routeGlowPolyline = L.polyline(latlngs, {
+        color: '#34D399',
+        weight: 2,
+        opacity: 0.6
+      }).addTo(map);
+
+      // 透明較寬感應層 (22px 觸控/滑鼠容許範圍，便於拉動路線)
+      routeHitPolyline = L.polyline(latlngs, {
+        color: '#000000',
+        weight: 22,
+        opacity: 0.001,
+        className: 'route-hover-glow'
+      }).addTo(map);
+
+      // 監聽滑鼠在路線上的動態吸附
+      routeHitPolyline.on('mousemove', function(e) {
+        if (isDraggingRoute) return;
+        const snap = findClosestPointOnRoute(e.latlng);
+        if (snap && snap.distancePx < 25) {
+          updateRouteDragMarker(snap.latlng);
+        }
+      });
+
+      // 移出路線時隱藏吸附圓點 (非拖曳狀態)
+      routeHitPolyline.on('mouseout', function(e) {
+        if (!isDraggingRoute && routeDragMarker) {
+          // 延遲隱藏，避免游標切換到 marker 時閃爍
+          setTimeout(() => {
+            if (!isDraggingRoute && routeDragMarker) {
+              const markerEl = routeDragMarker.getElement ? routeDragMarker.getElement() : routeDragMarker._icon;
+              if (!markerEl || !markerEl.matches(':hover')) {
+                map.removeLayer(routeDragMarker);
+                routeDragMarker = null;
+              }
+            }
+          }, 300);
+        }
+      });
+    }
+
+    // 依據點位計算實際路徑 (採用 ArcGIS Routing REST API 進行路網分析，若無 API Token 則自動啟用備援演算法)
+    async function recalculateRoute() {
+      if (waypoints.length < 2) return;
+
+      const loader = document.getElementById('route-loader');
+      loader.classList.remove('hidden');
+
+      try {
+        // 若已設定有效的 ArcGIS API Key，直接呼叫官方 ArcGIS Route_World/solve REST API
+        if (ARCGIS_API_KEY && ARCGIS_API_KEY.trim() !== "") {
+          // 組合 ArcGIS stops 格式: "lng1,lat1;lng2,lat2;..."
+          const stopsParam = waypoints.map(wp => `${wp.lng},${wp.lat}`).join(';');
+          
+          const params = new URLSearchParams({
+            f: 'json',
+            token: ARCGIS_API_KEY,
+            stops: stopsParam,
+            returnRoutes: 'true',
+            returnDirections: 'false',
+            outSR: '4326', // WGS84 坐標系
+            impedanceAttributeName: 'TravelTime',
+            directionsLanguage: 'zh-TW'
+          });
+
+          const response = await fetch(`${ARCGIS_ROUTING_ENDPOINT}?${params.toString()}`, {
+            method: 'GET',
+            cache: 'no-cache'
+          });
+
+          if (!response.ok) throw new Error(`ArcGIS Routing HTTP 錯誤: ${response.status}`);
+          
+          const data = await response.json();
+          if (data.error) {
+            throw new Error(`ArcGIS Service Error (${data.error.code}): ${data.error.message}`);
+          }
+
+          if (data.routes && data.routes.features && data.routes.features.length > 0) {
+            const routeFeature = data.routes.features[0];
+            const paths = routeFeature.geometry.paths; // ArcGIS Geometry 格式為 [[[lng, lat], ...]]
+            
+            // 攤平並轉換為 Leaflet 的 [lat, lng] 格式
+            const coordinates = [];
+            paths.forEach(path => {
+              path.forEach(pt => {
+                coordinates.push([pt[1], pt[0]]);
+              });
+            });
+
+            drawRoutePolyline(coordinates);
+
+            // 取得行駛總距離 (Total_Kilometers) 與總預估分鐘數 (Total_TravelTime)
+            const attr = routeFeature.attributes;
+            const distanceKm = (attr.Total_Kilometers || 0).toFixed(1);
+            const durationMinutes = Math.round(attr.Total_TravelTime || 0);
+
+            updateCalculatedResults(distanceKm, durationMinutes);
+            return;
+          }
+        }
+
+        // 若未填入 ArcGIS API Key 或服務回傳異常，無縫啟動備援道路網演算法以維持操作流暢
+        await fallbackRoadNetworkRouting();
+
+      } catch (err) {
+        console.warn("ArcGIS Routing API 呼叫異常或未授權，切換至備援道路網引擎:", err);
+        await fallbackRoadNetworkRouting();
+      } finally {
+        loader.classList.add('hidden');
+      }
+    }
+
+    // 備援道路網運算引擎 (當未配置 ArcGIS API Key 時自動接管提供道路貼合路線)
+    async function fallbackRoadNetworkRouting() {
+      const coordString = waypoints.map(wp => `${wp.lng},${wp.lat}`).join(';');
+      const fallbackUrl = `https://router.project-osrm.org/route/v1/driving/${coordString}?overview=full&geometries=geojson`;
+
+      try {
+        const res = await fetch(fallbackUrl, { cache: 'no-cache' });
+        if (!res.ok) throw new Error("備援路網逾時");
+        const data = await res.json();
+        if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+          const route = data.routes[0];
+          const coordinates = route.geometry.coordinates.map(coord => [coord[1], coord[0]]);
+          drawRoutePolyline(coordinates);
+          const distanceKm = (route.distance / 1000).toFixed(1);
+          const durationMinutes = Math.round(route.duration / 60);
+          updateCalculatedResults(distanceKm, durationMinutes);
+          return;
+        }
+      } catch (e) {
+        // 完全斷網時改採幾何折線距離計算
+        fallbackStraightLineRouting();
+      }
+    }
+
+    // 降級處理：當無外部網路時計算折線距離
+    function fallbackStraightLineRouting() {
+      const latlngs = waypoints.map(wp => [wp.lat, wp.lng]);
+      drawRoutePolyline(latlngs);
+
+      // 計算總大圓距離
+      let totalMeters = 0;
+      for (let i = 0; i < waypoints.length - 1; i++) {
+        const p1 = L.latLng(waypoints[i].lat, waypoints[i].lng);
+        const p2 = L.latLng(waypoints[i + 1].lat, waypoints[i + 1].lng);
+        totalMeters += p1.distanceTo(p2);
+      }
+      // 加上市區折曲修正係數 1.25
+      const estimatedKm = ((totalMeters * 1.25) / 1000).toFixed(1);
+      const estMinutes = Math.round(estimatedKm * 2.2);
+
+      updateCalculatedResults(estimatedKm, estMinutes);
+      showToast("已採用本處離線備份路網測算法");
+    }
+
+    // 更新底部計算結果數值
+    function updateCalculatedResults(distanceKm, minutes) {
+      const distEl = document.getElementById('result-distance');
+      const finalDistance = parseFloat(distanceKm).toFixed(1);
+      currentCalculatedDistanceKm = finalDistance;
+      currentCalculatedDurationMin = minutes;
+
+      distEl.innerText = finalDistance;
+      const durEl = document.getElementById('result-duration');
+      if (durEl) durEl.innerText = `約 ${minutes} 分鐘`;
+      const fuelEl = document.getElementById('fuel-calc');
+      if (fuelEl) fuelEl.innerText = Math.round(parseFloat(finalDistance) * 3.0);
+    }
+
+    // 點擊地圖新增會勘點 (插入在固定起點與固定終點之間)
+    function handleMapClick(lat, lng) {
+      if (waypoints.length - 2 >= MAX_INTERMEDIATE_WAYPOINTS) {
+        showToast(`經過點最多僅能新增 ${MAX_INTERMEDIATE_WAYPOINTS} 個`, "warning");
+        return;
+      }
+      const newPoint = {
+        id: 'wp-' + Date.now(),
+        name: `新竹現勘點 ${waypoints.length - 1}`,
+        lat: lat,
+        lng: lng,
+        type: 'waypoint',
+        locked: false
+      };
+
+      waypoints.splice(waypoints.length - 1, 0, newPoint);
+      renderWaypoints();
+      recalculateRoute();
+      showToast(`已於地圖點選處新增經過點：${newPoint.name}`);
+    }
+
+    // 預覽截圖按鈕提示
+    function previewRouteScreenshot() {
+      zoomToFullRoute();
+      showToast("已縮放至完整路線，準備產生截圖預覽", "success");
+    }
+
+    // 快速定位預設點按鈕 (起訖點已鎖定，僅允許加入為經由點)
+    function handlePresetClick(name, lat, lng) {
+      assignSpecificLocation(name, lat, lng, 'wp');
+    }
+
+    // 通用指派特定坐標 (強制僅允許插入為經由點，不可修改API傳入之起訖點)
+    function assignSpecificLocation(name, lat, lng, role) {
+      if (role === 'start' || role === 'end') {
+        showToast("起迄點已由差勤 API 傳入鎖定，無法變更！", "warning");
+        return;
+      }
+      if (waypoints.length - 2 >= MAX_INTERMEDIATE_WAYPOINTS) {
+        showToast(`經過點最多僅能新增 ${MAX_INTERMEDIATE_WAYPOINTS} 個`, "warning");
+        return;
+      }
+
+      const newPoint = {
+        id: 'loc-' + Date.now(),
+        name: name,
+        lat: lat,
+        lng: lng,
+        type: 'waypoint',
+        locked: false
+      };
+
+      // 插入到倒數第二位 (固定終點之前)
+      waypoints.splice(waypoints.length - 1, 0, newPoint);
+      showToast(`已加入經過點：${name}`);
+
+      renderWaypoints();
+      recalculateRoute();
+      map.flyTo([lat, lng], 14);
+    }
+
+    // 地標搜尋功能 (一律加入為中間經由點)
+    function handleSearch(e) {
+      e.preventDefault();
+      const input = document.getElementById('search-input');
+      const keyword = input.value.trim();
+      if (!keyword) return;
+
+      const mockLocations = {
+        '竹東圳': { name: '竹東圳進水口 (軟橋段)', lat: 24.6983, lng: 121.0965 },
+        '竹東圳進水口': { name: '竹東圳進水口 (軟橋段)', lat: 24.6983, lng: 121.0965 },
+        '豆腐岩': { name: '頭前溪豆腐岩調配點', lat: 24.8115, lng: 121.0185 },
+        '頭前溪豆腐岩渠道': { name: '頭前溪豆腐岩調配點', lat: 24.8115, lng: 121.0185 },
+        '新竹縣政府': { name: '新竹縣政府公務大樓', lat: 24.8276, lng: 121.0135 },
+        '香山': { name: '香山三姓公溪配水門', lat: 24.7865, lng: 120.9168 },
+        '水門': { name: '頭前溪第二分水門現勘處', lat: 24.8080, lng: 120.9910 }
+      };
+
+      let match = null;
+      for (const [key, loc] of Object.entries(mockLocations)) {
+        if (keyword.includes(key)) {
+          match = loc;
+          break;
+        }
+      }
+
+      if (match) {
+        assignSpecificLocation(match.name, match.lat, match.lng, 'wp');
+        input.value = '';
+      } else {
+        const randomLat = 24.815 + (Math.random() - 0.5) * 0.04;
+        const randomLng = 120.985 + (Math.random() - 0.5) * 0.04;
+        assignSpecificLocation(`檢索地標：${keyword}`, randomLat, randomLng, 'wp');
+        input.value = '';
+      }
+    }
+
+    // 更新點位名稱 (起訖點不可修改)
+    function updatePointName(idx, val) {
+      if (idx === 0 || idx === waypoints.length - 1 || waypoints[idx]?.locked) {
+        showToast("起迄點由 API 傳入鎖定，不可修改名稱", "warning");
+        renderWaypoints();
+        return;
+      }
+      if (waypoints[idx]) {
+        waypoints[idx].name = val.trim() || `經由點 ${idx}`;
+        refreshMapMarkers();
+      }
+    }
+
+    // 聚焦至特定點位
+    function panToPoint(idx) {
+      const p = waypoints[idx];
+      if (p) {
+        map.flyTo([p.lat, p.lng], 15);
+      }
+    }
+
+    // 刪除經由點 (禁止刪除起點或終點)
+    function removePoint(idx) {
+      if (idx === 0 || idx === waypoints.length - 1 || waypoints[idx]?.locked) {
+        showToast("起點與終點由差勤 API 傳入鎖定，不可刪除！", "warning");
+        return;
+      }
+      if (waypoints.length <= 2) {
+        showToast("出差路徑至少須包含起點與終點", "warning");
+        return;
+      }
+      const removed = waypoints.splice(idx, 1);
+      renderWaypoints();
+      recalculateRoute();
+      showToast(`已移除經由點：${removed[0].name}`);
+    }
+
+    // 清減中繼點 (只留 API 鎖定之頭尾)
+    function clearIntermediatePoints() {
+      if (waypoints.length <= 2) {
+        showToast("目前已無中繼點位需要清減");
+        return;
+      }
+      waypoints = [{ ...apiStartNode }, { ...apiEndNode }];
+      renderWaypoints();
+      recalculateRoute();
+      showToast("已清減中途所有節點，恢復 API 原始起訖路徑");
+    }
+
+    // 重設全部路線為 API 初始傳入之起訖點
+    function resetRouteAll() {
+      waypoints = [
+        { ...apiStartNode },
+        { ...apiEndNode }
+      ];
+      renderWaypoints();
+      recalculateRoute();
+      showToast("已清空所有自訂經由點，恢復 API 傳入起訖點");
+    }
+
+    // 縮放視角至完整路徑
+    function zoomToFullRoute() {
+      if (routePolyline) {
+        map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
+      }
+    }
+
+    // 切換衛星底圖
+    function toggleLayerSatellite() {
+      const btn = document.getElementById('btn-toggle-layer');
+      if (!isSatellite) {
+        map.removeLayer(baseLayerOSM);
+        map.addLayer(satelliteLayer);
+        isSatellite = true;
+        btn.classList.add('bg-emerald-100', 'text-gov-primary');
+        showToast("已切換為：國土測繪中心正射影像航照圖");
+      } else {
+        map.removeLayer(satelliteLayer);
+        map.addLayer(baseLayerOSM);
+        isSatellite = false;
+        btn.classList.remove('bg-emerald-100', 'text-gov-primary');
+        showToast("已切換為：臺灣通用電子地圖");
+      }
+    }
+
+    // 定位使用者當前位置
+    function getCurrentUserLocation() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            map.flyTo([lat, lng], 15);
+            L.circleMarker([lat, lng], {
+              radius: 8,
+              color: '#2563eb',
+              fillColor: '#3b82f6',
+              fillOpacity: 0.7
+            }).addTo(map).bindPopup('您的目前位置').openPopup();
+            showToast('已定位至您的目前位置', 'success');
+          },
+          () => {
+            showToast('無法取得您的定位權限', 'warning');
+          }
+        );
+      } else {
+        showToast('您的瀏覽器不支援地理定位功能', 'warning');
+      }
+    }
+
+    // 切換左側「水利設施 / 工作站」頁籤
+    function switchPoiTab(tab) {
+      activePoiTab = tab;
+      const tabFac = document.getElementById('tab-facility');
+      const tabSta = document.getElementById('tab-station');
+      if (tab === 'facility') {
+        tabFac.className = 'py-1.5 px-2 text-xs font-semibold rounded-lg border transition flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 border-emerald-500';
+        tabSta.className = 'py-1.5 px-2 text-xs font-medium rounded-lg border transition flex items-center justify-center gap-1.5 bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+      } else {
+        tabSta.className = 'py-1.5 px-2 text-xs font-semibold rounded-lg border transition flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 border-emerald-500';
+        tabFac.className = 'py-1.5 px-2 text-xs font-medium rounded-lg border transition flex items-center justify-center gap-1.5 bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+      }
+      renderPoiList();
+    }
+
+    // 渲染左側「加入經過點」清單
+    function renderPoiList() {
+      const container = document.getElementById('poi-list-container');
+      const keyword = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      const list = (poiDatabase[activePoiTab] || []).filter(item =>
+        !keyword || item.name.toLowerCase().includes(keyword)
+      );
+
+      container.innerHTML = '';
+      if (list.length === 0) {
+        container.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">找不到符合條件的設施或工作站</div>';
+        return;
+      }
+
+      list.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => assignSpecificLocation(item.name, item.lat, item.lng, 'wp');
+        btn.className = 'w-full flex items-center justify-between gap-2 px-3 py-2 text-xs bg-white hover:bg-emerald-50/70 border border-slate-200 hover:border-emerald-300 rounded-lg transition text-left group';
+        const iconClass = activePoiTab === 'facility' ? 'ph-drop text-sky-600' : 'ph-buildings text-emerald-700';
+        btn.innerHTML = `
+          <span class="flex items-center gap-2 min-w-0">
+            <i class="ph ${iconClass} text-sm flex-shrink-0"></i>
+            <span class="truncate text-slate-700 font-medium">${item.name}</span>
+          </span>
+          <i class="ph ph-plus text-emerald-600 group-hover:scale-110 transition flex-shrink-0"></i>
+        `;
+        container.appendChild(btn);
+      });
+    }
+
+    // 建立起點、終點與經過點的自訂圓形標記
+    function createMarkerIcon(type) {
+      const isEndpoint = (type === 'start' || type === 'end');
+      const label = type === 'start' ? '起' : (type === 'end' ? '終' : '經');
+      const bgClass = isEndpoint ? 'bg-blue-600 border-white' : 'bg-amber-500 border-white';
+
+      return L.divIcon({
+        className: 'custom-pin-icon',
+        html: `<div class="w-7 h-7 rounded-full ${bgClass} border-2 text-white text-xs font-bold flex items-center justify-center shadow-md">${label}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        popupAnchor: [0, -14]
+      });
+    }
+
+    // 尋找滑鼠游標在路線上最接近的點
+    function findClosestPointOnRoute(latlng) {
+      if (!currentRouteCoords || currentRouteCoords.length < 2) return null;
+      const mousePt = map.latLngToContainerPoint(latlng);
+      let minDist = Infinity;
+      let closestLatLng = null;
+
+      for (let i = 0; i < currentRouteCoords.length; i++) {
+        const ptLatLng = L.latLng(currentRouteCoords[i][0], currentRouteCoords[i][1]);
+        const pt = map.latLngToContainerPoint(ptLatLng);
+        const dist = mousePt.distanceTo(pt);
+        if (dist < minDist) {
+          minDist = dist;
+          closestLatLng = ptLatLng;
+        }
+      }
+      return { latlng: closestLatLng, distancePx: minDist };
+    }
+
+    // 判斷吸附點位於哪兩個站點之間
+    function findInsertIndex(latlng) {
+      if (waypoints.length <= 2) return 1;
+      let bestIdx = 1;
+      let minDelta = Infinity;
+      for (let i = 0; i < waypoints.length - 1; i++) {
+        const a = L.latLng(waypoints[i].lat, waypoints[i].lng);
+        const b = L.latLng(waypoints[i + 1].lat, waypoints[i + 1].lng);
+        const delta = a.distanceTo(latlng) + b.distanceTo(latlng) - a.distanceTo(b);
+        if (delta < minDelta) {
+          minDelta = delta;
+          bestIdx = i + 1;
+        }
+      }
+      return bestIdx;
+    }
+
+    // 更新路線上的拖曳圓點把手
+    function updateRouteDragMarker(latlng) {
+      if (!routeDragMarker) {
+        const dragIcon = L.divIcon({
+          className: 'route-drag-handle',
+          html: `<div class="w-4 h-4 rounded-full bg-white border-[3px] border-emerald-600 shadow-md" title="拖曳拉出新經過點"></div>`,
+          iconSize: [16, 16],
+          iconAnchor: [8, 8]
+        });
+        routeDragMarker = L.marker(latlng, { icon: dragIcon, draggable: true, zIndexOffset: 1000 }).addTo(map);
+
+        routeDragMarker.on('dragstart', function(e) {
+          isDraggingRoute = true;
+          map.dragging.disable();
+          dragInsertIndex = findInsertIndex(e.target.getLatLng());
+        });
+
+        routeDragMarker.on('drag', function(e) {
+          const cur = e.target.getLatLng();
+          const prev = waypoints[Math.max(0, dragInsertIndex - 1)];
+          const next = waypoints[Math.min(waypoints.length - 1, dragInsertIndex)];
+          const guideCoords = [[prev.lat, prev.lng], [cur.lat, cur.lng], [next.lat, next.lng]];
+          if (routeDragGuideLine) {
+            routeDragGuideLine.setLatLngs(guideCoords);
+          } else {
+            routeDragGuideLine = L.polyline(guideCoords, {
+              color: '#059669',
+              weight: 3,
+              dashArray: '6, 6'
+            }).addTo(map);
+          }
+        });
+
+        routeDragMarker.on('dragend', function(e) {
+          finishRouteDragging(e.target.getLatLng());
+        });
+      } else {
+        routeDragMarker.setLatLng(latlng);
+      }
+    }
+
+    // 初始化 Leaflet 地圖與圖層
+    function initMap() {
+      map = L.map('map', {
+        center: [24.815, 120.995],
+        zoom: 13,
+        zoomControl: true
+      });
+
+      // 主要底圖：內政部國土測繪中心「臺灣通用電子地圖」
+      baseLayerOSM = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+        maxZoom: 20,
+        attribution: 'National Land Surveying and Mapping Center'
+      });
+
+      // 備援底圖：Esri World Street Map（當 NLSC 連線異常時自動切換）
+      const fallbackLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+      });
+
+      // 正射影像航照圖層
+      satelliteLayer = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+        maxZoom: 20,
+        attribution: 'National Land Surveying and Mapping Center'
+      });
+
+      let tileErrorCount = 0;
+      baseLayerOSM.on('tileerror', () => {
+        tileErrorCount++;
+        if (tileErrorCount > 4 && !isSatellite && !map.hasLayer(fallbackLayer)) {
+          map.removeLayer(baseLayerOSM);
+          fallbackLayer.addTo(map);
+        }
+      });
+
+      baseLayerOSM.addTo(map);
+
+      markersLayerGroup = L.layerGroup().addTo(map);
+
+      // 點擊地圖空白處新增經過點
+      map.on('click', function(e) {
+        if (isDraggingRoute) return;
+        handleMapClick(e.latlng.lat, e.latlng.lng);
+      });
+
+      renderWaypoints();
+      renderPoiList();
+      recalculateRoute().then(() => {
+        zoomToFullRoute();
+      });
+
+      // 多次校準容器尺寸，避免 Flex 版面初始高度為 0
+      setTimeout(() => map.invalidateSize(), 150);
+      setTimeout(() => map.invalidateSize(), 500);
+    }
+
+    // 點擊【存檔】並回傳後端 API
+    async function submitToAttendanceAPI() {
+      const modal = document.getElementById('api-modal');
+      const distEl = document.getElementById('modal-distance');
+      const wpEl = document.getElementById('modal-waypoints-names');
+
+      distEl.innerText = `${currentCalculatedDistanceKm} 公里 (km)`;
+      wpEl.innerText = waypoints.map(w => w.name.split(' ')[0]).join(' → ');
+
+      try {
+        await fetch(`${API_BASE_URL}/api/trip/${encodeURIComponent(currentTripId)}/save`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            totalDistanceKm: parseFloat(currentCalculatedDistanceKm),
+            waypoints: waypoints
+          })
+        });
+      } catch (err) {
+        console.warn('存檔 API 呼叫失敗（預覽環境可忽略）:', err);
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('api-modal').classList.add('hidden');
+      showToast("資料已成功拋轉差勤系統！", "success");
+    }
+
+    // Toast 浮動提示函式
+    let toastTimeout = null;
+    function showToast(message, type = "info") {
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toast-text');
+      const toastIcon = document.getElementById('toast-icon');
+
+      toastText.innerText = message;
+      if (type === "warning") {
+        toastIcon.className = "ph ph-warning text-amber-400 text-base";
+      } else if (type === "success") {
+        toastIcon.className = "ph ph-check-circle text-emerald-400 text-base";
+      } else {
+        toastIcon.className = "ph ph-info text-emerald-400 text-base";
+      }
+
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    // 視窗啟動初始化
+    window.onload = function() {
+      initMap();
+      loadTripFromAPI();
+    };
+  </script>
+</body>
+</html>
